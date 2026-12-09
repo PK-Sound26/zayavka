@@ -1,0 +1,388 @@
+(function () {
+  'use strict';
+
+  var CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTIWARPAgTpm8kiqYjSIFcmXoKA3i_nPwx0fpY1cF6x35AcY4YnOqkn7DAxiWLSM7VX0yv4IPf6J3nY/pub?gid=1004&single=true&output=csv';
+  var SNAPSHOT_DATE = '09.12.2026';
+  var KEY_STATE = 'zayavka.state.v1', KEY_CAT = 'zayavka.catalog.v1';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var state = { event: '', person: '', from: '', to: '', qty: {} };
+  var cat = null, catSource = '', lastCalc = null;
+  var searchText = {};
+
+  /* ---------- память устройства ---------- */
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* без памяти тоже работает */ } }
+  function loadState() {
+    var raw = lsGet(KEY_STATE);
+    if (!raw) return;
+    try {
+      var s = JSON.parse(raw);
+      if (s && typeof s === 'object') {
+        state.event = s.event || ''; state.person = s.person || '';
+        state.from = s.from || ''; state.to = s.to || '';
+        state.qty = s.qty && typeof s.qty === 'object' ? s.qty : {};
+      }
+    } catch (e) { /* игнорируем */ }
+  }
+  function saveState() { lsSet(KEY_STATE, JSON.stringify(state)); }
+
+  /* ---------- каталог ---------- */
+  function parseCatalogText(text) {
+    var grid = Engine.parseCSV(text);
+    if (grid.length < 50 || String(grid[0][2] || '').trim() !== 'Позиция') throw new Error('Это не таблица каталога');
+    return Engine.buildCatalog(grid);
+  }
+  function fmtTime(ts) {
+    var d = new Date(ts);
+    return d.toLocaleDateString('ru-RU') + ' ' + d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  }
+  function fetchCatalog() {
+    var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 9000);
+    return fetch(CSV_URL, { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { clearTimeout(timer); if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); });
+  }
+  function useCatalog(text, source, ts) {
+    cat = parseCatalogText(text);
+    catSource = source;
+    var el = $('catalog-status');
+    el.classList.toggle('warn', source !== 'online');
+    if (source === 'online') el.textContent = 'Каталог из таблицы склада, обновлён ' + fmtTime(ts);
+    else if (source === 'cache') el.textContent = 'Нет связи с таблицей. Каталог из памяти устройства от ' + fmtTime(ts) + '. Остатки могли измениться.';
+    else el.textContent = 'Нет связи с таблицей. Встроенный каталог от ' + SNAPSHOT_DATE + '. Остатки могли измениться.';
+  }
+  function initCatalog() {
+    var cached = lsGet(KEY_CAT), cachedObj = null;
+    if (cached) { try { cachedObj = JSON.parse(cached); } catch (e) { cachedObj = null; } }
+    // сначала быстро показываем то, что есть, потом обновляем онлайн
+    try {
+      if (cachedObj && cachedObj.text) useCatalog(cachedObj.text, 'cache', cachedObj.ts);
+      else useCatalog(window.CATALOG_SNAPSHOT, 'snapshot', Date.now());
+    } catch (e) { useCatalog(window.CATALOG_SNAPSHOT, 'snapshot', Date.now()); }
+    renderAll();
+    return fetchCatalog().then(function (text) {
+      var test = parseCatalogText(text); // проверка
+      void test;
+      var ts = Date.now();
+      lsSet(KEY_CAT, JSON.stringify({ text: text, ts: ts }));
+      useCatalog(text, 'online', ts);
+      renderAll();
+    }).catch(function () { /* остаёмся на том, что показано */ });
+  }
+
+  /* ---------- ввод ---------- */
+  function sectionLists() {
+    return window.SECTIONS.map(function (sec) {
+      return {
+        title: sec.title, msgs: sec.msgs || [],
+        groups: sec.groups.map(function (g) {
+          var names = Engine.listFromRefs(cat, g.refs).filter(function (n) { return cat.byName[n]; });
+          return { title: g.title, big: g.big, names: names };
+        })
+      };
+    });
+  }
+
+  function calcByName() {
+    lastCalc = Engine.compute(cat, state.qty);
+    var m = {};
+    lastCalc.calc.forEach(function (c) { m[c.item.name] = c; });
+    return m;
+  }
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function itemRow(name, c) {
+    var q = state.qty[name] || 0;
+    var it = cat.byName[name];
+    var row = el('div', 'item' + (q > 0 ? ' on' : ''));
+    row.dataset.name = name;
+    var main = el('div', 'item-main');
+    main.appendChild(el('span', 'item-name', name));
+    var meta = el('span', 'item-meta');
+    meta.dataset.meta = '1';
+    main.appendChild(meta);
+    row.appendChild(main);
+    var st = el('div', 'stepper');
+    var minus = el('button', '', '−'); minus.type = 'button'; minus.setAttribute('aria-label', 'Меньше: ' + name);
+    var input = el('input'); input.type = 'number'; input.inputMode = 'numeric'; input.min = '0'; input.value = q || '';
+    input.placeholder = '0'; input.setAttribute('aria-label', 'Количество: ' + name);
+    var plus = el('button', '', '+'); plus.type = 'button'; plus.setAttribute('aria-label', 'Больше: ' + name);
+    st.appendChild(minus); st.appendChild(input); st.appendChild(plus);
+    row.appendChild(st);
+    function set(n) { setQty(name, n); }
+    minus.addEventListener('click', function () { set((state.qty[name] || 0) - 1); });
+    plus.addEventListener('click', function () { set((state.qty[name] || 0) + 1); });
+    input.addEventListener('change', function () { set(parseInt(input.value, 10) || 0); });
+    void it;
+    return row;
+  }
+
+  function setQty(name, n) {
+    n = Math.max(0, Math.min(999, Math.round(n)));
+    if (n) state.qty[name] = n; else delete state.qty[name];
+    saveState();
+    refreshFast();
+  }
+
+  function renderAll() {
+    $('f-event').value = state.event; $('f-person').value = state.person;
+    $('f-from').value = state.from; $('f-to').value = state.to;
+    var host = $('sections');
+    var open = {};
+    Array.prototype.forEach.call(host.querySelectorAll('details.sec'), function (d) { open[d.dataset.i] = d.open; });
+    host.innerHTML = '';
+    sectionLists().forEach(function (sec, i) {
+      var d = el('details', 'sec'); d.dataset.i = i;
+      if (open[i]) d.open = true;
+      var s = el('summary');
+      s.appendChild(el('span', 'sec-title', (i + 1) + '. ' + sec.title));
+      var badge = el('span', 'badge'); badge.dataset.badge = i; badge.hidden = true;
+      s.appendChild(badge);
+      d.appendChild(s);
+      var body = el('div', 'sec-body');
+      sec.groups.forEach(function (g, gi) {
+        if (g.title) body.appendChild(el('div', 'grp-title', g.title));
+        if (g.big) body.appendChild(bigGroup(i + '-' + gi, g));
+        else g.names.forEach(function (n) { body.appendChild(itemRow(n)); });
+      });
+      sec.msgs.forEach(function (key) {
+        var m = el('div', 'sec-msg'); m.dataset.msg = key; m.hidden = true; body.appendChild(m);
+      });
+      d.appendChild(body);
+      d._names = [].concat.apply([], sec.groups.map(function (g) { return g.names; }));
+      host.appendChild(d);
+    });
+    refreshFast();
+  }
+
+  function bigGroup(key, g) {
+    var wrap = el('div');
+    var box = el('div', 'search-box');
+    var inp = el('input'); inp.type = 'search'; inp.placeholder = 'Найти позицию…'; inp.value = searchText[key] || '';
+    inp.setAttribute('aria-label', 'Поиск по каталогу');
+    box.appendChild(inp); wrap.appendChild(box);
+    var list = el('div'); wrap.appendChild(list);
+    function draw() {
+      list.innerHTML = '';
+      var q = inp.value.trim().toLowerCase();
+      searchText[key] = inp.value;
+      var selected = g.names.filter(function (n) { return state.qty[n]; });
+      var found = q ? g.names.filter(function (n) { return n.toLowerCase().indexOf(q) >= 0 && !state.qty[n]; }).slice(0, 25) : [];
+      if (selected.length) { list.appendChild(el('div', 'grp-title', 'Выбрано')); selected.forEach(function (n) { list.appendChild(itemRow(n)); }); }
+      if (q) {
+        list.appendChild(el('div', 'grp-title', found.length ? 'Найдено' : 'Ничего не найдено'));
+        found.forEach(function (n) { list.appendChild(itemRow(n)); });
+      } else if (!selected.length) list.appendChild(el('p', 'hint', 'Введите часть названия, чтобы найти нужную позицию из всего каталога.'));
+      refreshFast();
+    }
+    inp.addEventListener('input', draw);
+    wrap._redraw = draw;
+    wrap.dataset.big = key;
+    draw();
+    return wrap;
+  }
+
+  function refreshFast() {
+    if (!cat) return;
+    var byName = calcByName();
+    // строки позиций
+    Array.prototype.forEach.call(document.querySelectorAll('#sections .item'), function (row) {
+      var name = row.dataset.name, q = state.qty[name] || 0, c = byName[name], it = cat.byName[name];
+      row.classList.toggle('on', q > 0);
+      var inp = row.querySelector('input');
+      if (document.activeElement !== inp) inp.value = q || '';
+      var meta = row.querySelector('[data-meta]');
+      var txt = it && it.track ? 'склад ' + it.stock + ' · канал ' + it.channel : 'без учёта остатков';
+      var over = c && c.short > 0 && q > 0;
+      if (over) txt += ' · не хватает ' + c.short;
+      meta.textContent = txt;
+      row.classList.toggle('over', !!over);
+    });
+    // значки разделов
+    Array.prototype.forEach.call(document.querySelectorAll('#sections details.sec'), function (d) {
+      var n = (d._names || []).filter(function (x) { return state.qty[x]; }).length;
+      var b = d.querySelector('.badge');
+      b.hidden = !n; b.textContent = n;
+    });
+    // сообщения в разделах
+    var m = lastCalc.messages;
+    Array.prototype.forEach.call(document.querySelectorAll('#sections .sec-msg'), function (box) {
+      var t = box.dataset.msg === 'N3N4' ? m.N3N4 : m[box.dataset.msg];
+      box.hidden = !t; box.textContent = t ? '⚠ ' + t : '';
+    });
+    var count = Object.keys(state.qty).length;
+    var bar = count ? 'Выбрано позиций: ' + count : 'Позиции не выбраны';
+    if (m.inputErrors) bar += ' · ⚠ проверьте ввод';
+    $('bar-text').textContent = bar;
+  }
+
+  /* ---------- просмотр и экспорт ---------- */
+  function fmtDate(v) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || '');
+    return m ? m[3] + '.' + m[2] + '.' + m[1] : '';
+  }
+  function reqData() {
+    var r = Engine.compute(cat, state.qty);
+    return {
+      event: state.event.trim(), person: state.person.trim(),
+      dateFrom: fmtDate(state.from), dateTo: fmtDate(state.to),
+      warehouse: r.warehouse, channel: r.channel, result: r
+    };
+  }
+  function fileName(d) {
+    var base = 'Заявка' + (d.event ? '_' + d.event : '') + (d.dateFrom ? '_' + d.dateFrom : '');
+    return base.replace(/[\\/:*?"<>|,;\s]+/g, '_').slice(0, 80) + '.docx';
+  }
+  function textVersion(d) {
+    var L = ['Заявка на оборудование со склада ХПЧ', '',
+      'Мероприятие, локация: ' + d.event, 'Ответственный: ' + d.person,
+      'Дата получения: ' + d.dateFrom, 'Дата возврата: ' + d.dateTo, '', 'СО СКЛАДА'];
+    d.warehouse.forEach(function (r, i) { L.push((i + 1) + '. ' + r.name + ' — ' + r.qty + ' ' + r.unit + (r.note ? ' (' + r.note + ')' : '')); });
+    if (d.channel.length) {
+      L.push('', 'С КАНАЛА');
+      d.channel.forEach(function (r, i) { L.push((i + 1) + '. ' + r.name + ' — ' + r.qty + ' ' + r.unit + (r.note ? ' (' + r.note + ')' : '')); });
+    }
+    return L.join('\n');
+  }
+  function makeBlob(d) {
+    var doc = DocxExport.build(window.docx, d);
+    return window.docx.Packer.toBlob(doc);
+  }
+
+  function msgBox(cls, title, text) {
+    var b = el('div', 'msg ' + cls);
+    b.appendChild(el('strong', '', title));
+    b.appendChild(document.createTextNode(text));
+    return b;
+  }
+
+  function tableEl(title, rows, mark) {
+    var w = el('div');
+    w.appendChild(el('div', 'tbl-title', title));
+    var wrap = el('div', 'tbl-wrap');
+    var t = el('table');
+    var h = el('tr');
+    ['№', 'Позиция', 'Шт.', 'Ед.', 'Примечание'].forEach(function (x) { h.appendChild(el('th', '', x)); });
+    t.appendChild(h);
+    rows.forEach(function (r, i) {
+      var tr = el('tr');
+      tr.appendChild(el('td', 'c', String(i + 1)));
+      tr.appendChild(el('td', '', r.name));
+      tr.appendChild(el('td', 'c', String(r.qty)));
+      tr.appendChild(el('td', 'c', r.unit));
+      tr.appendChild(el('td', '', r.note));
+      t.appendChild(tr);
+    });
+    wrap.appendChild(t); w.appendChild(wrap);
+    return w;
+  }
+
+  function renderReview() {
+    var d = reqData(), r = d.result, host = $('review');
+    host.innerHTML = '';
+    if (!d.warehouse.length && !d.channel.length) {
+      host.appendChild(msgBox('warn', 'Заявка пуста', 'Вернитесь и выберите позиции.'));
+      return;
+    }
+    var missing = [];
+    if (!d.event) missing.push('мероприятие');
+    if (!d.person) missing.push('ответственный');
+    if (!d.dateFrom) missing.push('дата получения');
+    if (!d.dateTo) missing.push('дата возврата');
+    if (missing.length) host.appendChild(msgBox('warn', 'Не заполнено', missing.join(', ') + '.'));
+    if (r.messages.inputErrors) host.appendChild(msgBox('err', 'Проверьте ввод', r.messages.inputErrors));
+    if (r.messages.shortage) host.appendChild(msgBox('warn', 'Не хватает на складе и на канале', r.messages.shortage.replace(/^⚠ НЕ ХВАТАЕТ: /, '')));
+    if (r.messages.channel) host.appendChild(msgBox('info', 'Позиции с канала', 'Проверьте занятость на канале: ' + d.channel.length + ' поз.'));
+    if (r.warnings.length) host.appendChild(msgBox('warn', 'Каталог изменился', r.warnings.join(' ')));
+
+    var sheet = el('div', 'sheet');
+    sheet.appendChild(el('h2', '', 'Заявка на оборудование со склада ХПЧ'));
+    var dl = el('dl', 'meta');
+    [['Мероприятие, локация:', d.event], ['Ответственный:', d.person], ['Дата получения:', d.dateFrom], ['Дата возврата:', d.dateTo]]
+      .forEach(function (p) { dl.appendChild(el('dt', '', p[0])); dl.appendChild(el('dd', '', p[1])); });
+    sheet.appendChild(dl);
+    sheet.appendChild(tableEl('СО СКЛАДА', d.warehouse, 'Отметка склада'));
+    if (d.channel.length) sheet.appendChild(tableEl('С КАНАЛА', d.channel, 'Отметка канала'));
+    sheet.appendChild(el('p', 'sig', 'Оборудование получил в исправном состоянии ______________ (Фамилия и подпись)'));
+    host.appendChild(sheet);
+
+    var act = el('div', 'actions');
+    var canShare = !!(navigator.canShare && navigator.share);
+    var b1 = el('button', 'primary', canShare ? 'Отправить файл Word…' : 'Скачать файл Word (.docx)');
+    b1.type = 'button';
+    var b2 = el('button', 'ghost', 'Скачать .docx'); b2.type = 'button';
+    var b3 = el('button', 'ghost', 'Скопировать текстом'); b3.type = 'button';
+    var note = el('p', 'hint'); note.setAttribute('role', 'status');
+    function say(t) { note.textContent = t; }
+    function download() {
+      return makeBlob(d).then(function (blob) {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = fileName(d);
+        document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+        say('Файл «' + fileName(d) + '» подготовлен.');
+      });
+    }
+    b1.addEventListener('click', function () {
+      makeBlob(d).then(function (blob) {
+        var file = new File([blob], fileName(d), { type: blob.type || 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+        if (canShare && navigator.canShare({ files: [file] })) {
+          return navigator.share({ files: [file], title: fileName(d) }).catch(function (e) { if (e && e.name !== 'AbortError') return download(); });
+        }
+        return download();
+      }).catch(function () { say('Не удалось собрать файл. Попробуйте ещё раз.'); });
+    });
+    b2.addEventListener('click', function () { download().catch(function () { say('Не удалось собрать файл.'); }); });
+    b3.addEventListener('click', function () {
+      var t = textVersion(d);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(t).then(function () { say('Текст скопирован.'); }, function () { say('Не удалось скопировать.'); });
+      } else say('Копирование недоступно в этом браузере.');
+    });
+    act.appendChild(b1);
+    if (canShare) act.appendChild(b2);
+    act.appendChild(b3); act.appendChild(note);
+    host.appendChild(act);
+  }
+
+  function show(view) {
+    $('view-input').hidden = view !== 'input';
+    $('view-review').hidden = view !== 'review';
+    $('bar').hidden = view !== 'input';
+    if (view === 'review') renderReview();
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------- события ---------- */
+  function bind() {
+    [['f-event', 'event'], ['f-person', 'person'], ['f-from', 'from'], ['f-to', 'to']].forEach(function (p) {
+      $(p[0]).addEventListener('input', function () { state[p[1]] = this.value; saveState(); });
+    });
+    $('f-from').addEventListener('change', function () {
+      if (!state.to) { state.to = state.from; $('f-to').value = state.to; saveState(); }
+    });
+    $('btn-open').addEventListener('click', function () { show('review'); });
+    $('btn-back').addEventListener('click', function () { show('input'); });
+    $('btn-new').addEventListener('click', function () { $('confirm').hidden = false; });
+    $('confirm-no').addEventListener('click', function () { $('confirm').hidden = true; });
+    $('confirm-yes').addEventListener('click', function () {
+      state.event = ''; state.from = ''; state.to = ''; state.qty = {}; searchText = {};
+      saveState(); $('confirm').hidden = true; renderAll(); show('input');
+    });
+  }
+
+  loadState();
+  bind();
+  $('bar').hidden = false;
+  initCatalog();
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
+})();
