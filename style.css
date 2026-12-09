@@ -97,3 +97,5 @@ td.c{text-align:center}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 .sec-msg.info{background:var(--ok-bg);color:var(--tint-fg)}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.top-row #btn-new{margin-left:auto}
