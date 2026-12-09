@@ -237,8 +237,14 @@
     };
   }
   function fileName(d) {
-    var base = 'Заявка' + (d.event ? '_' + d.event : '') + (d.dateFrom ? '_' + d.dateFrom : '');
-    return base.replace(/[\\/:*?"<>|,;\s]+/g, '_').slice(0, 80) + '.docx';
+    function clean(t) { return String(t || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+    var m = /^(\d{2})\.(\d{2})\.\d{2}(\d{2})$/.exec(d.dateFrom || '');
+    var parts = [];
+    if (m) parts.push(m[1] + '.' + m[2] + '.' + m[3]);
+    if (clean(d.event)) parts.push(clean(d.event));
+    if (clean(d.person)) parts.push(clean(d.person));
+    var base = parts.length ? parts.join(' ') : 'Заявка';
+    return base.slice(0, 100).trim() + '.docx';
   }
   function textVersion(d) {
     var L = ['Заявка на оборудование со склада ХПЧ', '',
