@@ -116,16 +116,19 @@
     var plus = el('button', '', '+'); plus.type = 'button'; plus.setAttribute('aria-label', 'Больше: ' + name);
     st.appendChild(minus); st.appendChild(input); st.appendChild(plus);
     row.appendChild(st);
-    function set(n) { setQty(name, n); }
-    minus.addEventListener('click', function () { set((state.qty[name] || 0) - 1); });
-    plus.addEventListener('click', function () { set((state.qty[name] || 0) + 1); });
+    function set(n) { setQty(name, n); input.value = state.qty[name] || ''; }
+    var step = isPair(name) ? 2 : 1;
+    minus.addEventListener('click', function () { set((state.qty[name] || 0) - step); });
+    plus.addEventListener('click', function () { set((state.qty[name] || 0) + step); });
     input.addEventListener('change', function () { set(parseInt(input.value, 10) || 0); });
     void it;
     return row;
   }
 
+  function isPair(name) { return !!(lastCalc && lastCalc.pairs && lastCalc.pairs.indexOf(name) >= 0); }
   function setQty(name, n) {
     n = Math.max(0, Math.min(999, Math.round(n)));
+    if (isPair(name) && n % 2) n += 1;
     if (n) state.qty[name] = n; else delete state.qty[name];
     saveState();
     refreshFast();
@@ -147,13 +150,13 @@
       s.appendChild(badge);
       d.appendChild(s);
       var body = el('div', 'sec-body');
+      sec.msgs.forEach(function (key) {
+        var m = el('div', 'sec-msg'); m.dataset.msg = key; m.hidden = true; body.appendChild(m);
+      });
       sec.groups.forEach(function (g, gi) {
         if (g.title) body.appendChild(el('div', 'grp-title', g.title));
         if (g.big) body.appendChild(bigGroup(i + '-' + gi, g));
         else g.names.forEach(function (n) { body.appendChild(itemRow(n)); });
-      });
-      sec.msgs.forEach(function (key) {
-        var m = el('div', 'sec-msg'); m.dataset.msg = key; m.hidden = true; body.appendChild(m);
       });
       d.appendChild(body);
       d._names = [].concat.apply([], sec.groups.map(function (g) { return g.names; }));
@@ -200,6 +203,7 @@
       if (document.activeElement !== inp) inp.value = q || '';
       var meta = row.querySelector('[data-meta]');
       var txt = it && it.track ? 'склад ' + it.stock + ' · канал ' + it.channel : 'без учёта остатков';
+      if (isPair(name)) txt += ' · только парами (2, 4, 6…)';
       var over = c && c.short > 0 && q > 0;
       if (over) txt += ' · не хватает ' + c.short;
       meta.textContent = txt;
@@ -215,11 +219,13 @@
     var m = lastCalc.messages;
     Array.prototype.forEach.call(document.querySelectorAll('#sections .sec-msg'), function (box) {
       var t = box.dataset.msg === 'N3N4' ? m.N3N4 : m[box.dataset.msg];
-      box.hidden = !t; box.textContent = t ? '⚠ ' + t : '';
+      box.hidden = !t; box.textContent = t ? (box.dataset.msg === 'RACK_AUTO' ? 'ℹ ' : '⚠ ') + t : '';
+      box.classList.toggle('info', box.dataset.msg === 'RACK_AUTO');
     });
     var count = Object.keys(state.qty).length;
     var bar = count ? 'Выбрано позиций: ' + count : 'Позиции не выбраны';
     if (m.inputErrors) bar += ' · ⚠ проверьте ввод';
+    if (m.RACK_AUTO) bar += ' · ℹ добавлены антенны, провода BNC и планка';
     $('bar-text').textContent = bar;
   }
 

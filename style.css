@@ -95,3 +95,5 @@ td.c{text-align:center}
 .modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.sec-msg.info{background:var(--ok-bg);color:var(--tint-fg)}

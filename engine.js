@@ -91,6 +91,9 @@
     battAAA: [152, 'Батарейки ААА'],
     p2: [26, 'IEM проводной Behringer P2 (комплект)'],
     tape: [153, 'Тейп чёрный и цветной'],
+    bncw: [139, 'Провода BNC'],
+    ant: [79, 'Антенна Sennheiser A 2003-UHF'],
+    plank: [120, 'Планка'],
     shureHH: [69, 'Р/микрофон Shure ULXD'],
     shureBP: [70, 'Боди-пак Shure ULXD'],
     shureR4: [96, 'Рэк №10 ULXD 4'],
@@ -146,13 +149,23 @@
     var E = {};
     function get(key) { return R[key] ? (E[R[key]] || 0) : 0; }
     cat.items.forEach(function (it) { E[it.row] = Math.max(0, num(qty[it.name])); });
+    // АС и сабвуферы идут только парами: нечётное число округляем вверх
+    var pairKeys = ['sp4', 'sp5', 'sp7', 'sp8'], pairs = [];
+    pairKeys.forEach(function (k) {
+      if (R[k]) { E[R[k]] = Math.ceil((E[R[k]] || 0) / 2) * 2; pairs.push(cat.byRow[R[k]].name); }
+    });
 
     // автоматически добавляемые позиции
     function setMax(key, v) { if (R[key]) E[R[key]] = Math.max(E[R[key]] || 0, v); }
     setMax('amp', Math.ceil(get('monitor') / 4));
     setMax('mat', get('drumA') + get('drumB'));
     setMax('power', (get('sp4') + get('sp5') + get('sp7') + get('sp8') > 0) ? 1 : 0);
-    setMax('bnc', (get('rack4') > 0 && get('rack5') > 0) ? 2 : 0);
+    var rackOn = get('rack4') > 0 || get('rack5') > 0;
+    var rackBoth = get('rack4') > 0 && get('rack5') > 0;
+    setMax('bnc', rackBoth ? 2 : 0);
+    setMax('bncw', rackOn ? 2 : 0);
+    setMax('ant', rackOn ? 2 : 0);
+    setMax('plank', rackOn ? 1 : 0);
     var tx = ['senAHH', 'senBHH', 'shureHH', 'shureBP', 'senABP', 'senBBP', 'iemRx', 'senPlug']
       .reduce(function (s, k) { return s + get(k); }, 0);
     setMax('battAA', 2 * tx);
@@ -205,6 +218,7 @@
     var lim = R.dpaLimit ? cat.byRow[R.dpaLimit] : null;
     var dpaM = lim ? lim.total : 0;
     msg.N8 = dpaL > dpaM ? 'DPA 4099: микрофонов с креплениями ' + dpaL + ', а всего только ' + dpaM + ' — лишних ' + (dpaL - dpaM) + ' шт.' : '';
+    msg.RACK_AUTO = !rackOn ? '' : 'Выбран рэк №4/№5: автоматически добавлены 2 антенны Sennheiser A 2003-UHF, 2 провода BNC и 1 планка' + (rackBoth ? '; так как выбраны оба рэка — ещё 2 BNC-перемычки между сплиттерами' : '') + '.';
     msg.N3N4 = [msg.N3, msg.N4].filter(Boolean).join(' | ');
     msg.inputErrors = ['N2', 'N3', 'N4', 'N5', 'N8'].map(function (k) { return msg[k]; }).filter(Boolean).join(' | ');
     var shortList = calc.filter(function (c) { return c.short > 0; })
@@ -212,7 +226,7 @@
     msg.shortage = shortList.length ? '⚠ НЕ ХВАТАЕТ: ' + shortList.join('; ') : '';
     msg.channel = channel.length ? '⚠ Есть позиции с канала (' + channel.length + ') — проверьте занятость на канале' : '';
 
-    return { warehouse: warehouse, channel: channel, messages: msg, warnings: warnings, calc: calc };
+    return { warehouse: warehouse, channel: channel, messages: msg, warnings: warnings, calc: calc, pairs: pairs };
   }
 
   /* ---------- Списки разделов «Ввода» ---------- */
