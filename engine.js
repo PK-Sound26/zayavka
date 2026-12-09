@@ -203,7 +203,6 @@
     function sumKeys(keys) { return keys.reduce(function (s, k) { return s + get(k); }, 0); }
     function rackMsg(label, L, M) {
       if (L > M) return label + ': не хватает приёмников (рэков) — ' + (L - M) + ' шт.';
-      if (M > L) return label + ': лишние приёмники — ' + (M - L) + ' шт.';
       return '';
     }
     var msg = {};
