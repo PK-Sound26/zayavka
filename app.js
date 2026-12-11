@@ -566,6 +566,8 @@
     });
     $('btn-open').addEventListener('click', function () { show('review'); });
     $('btn-back').addEventListener('click', function () { show('input'); });
+    $('btn-help').addEventListener('click', function () { $('help').hidden = false; });
+    $('help-close').addEventListener('click', function () { $('help').hidden = true; });
     $('btn-presets').addEventListener('click', function () { preMsg(''); renderPresets(); $('presets').hidden = false; });
     $('pre-close').addEventListener('click', function () { $('presets').hidden = true; });
     $('pre-save').addEventListener('click', savePreset);

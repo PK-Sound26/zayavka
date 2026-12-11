@@ -98,7 +98,8 @@ td.c{text-align:center}
 
 .sec-msg.info{background:var(--ok-bg);color:var(--tint-fg)}
 .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
-.top-row #btn-presets{margin-left:auto}
+.top-row #btn-help{margin-left:auto;width:38px;padding:0;font-weight:700}
+.top-row #btn-presets{margin-left:0}
 .top-row #btn-refresh{margin-left:0}
 .top-row #btn-new{margin-left:0}
 
@@ -124,3 +125,12 @@ td.c{text-align:center}
 .pre-import{display:inline-grid;place-items:center;cursor:pointer}
 label.pre-import{background:transparent;border:1px solid var(--line);border-radius:var(--radius);min-height:38px;padding:0 14px;font:inherit}
 .pre-save input{min-height:var(--tap)}
+
+.help-box{max-height:88vh;overflow:auto;max-width:480px}
+.help-box details{border-top:1px solid var(--line);padding:6px 0}
+.help-box summary{font-weight:600;cursor:pointer;padding:8px 0;min-height:var(--tap);display:flex;align-items:center}
+.help-box p,.help-box li{font-size:.92rem;line-height:1.45}
+.help-box ul,.help-box ol{padding-left:20px;margin:6px 0}
+.help-box li{margin:5px 0}
+.top-row button{white-space:nowrap;padding-left:10px;padding-right:10px}
+.top-row #btn-help{padding:0}
