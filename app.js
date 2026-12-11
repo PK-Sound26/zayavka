@@ -254,7 +254,8 @@
     var count = Object.keys(state.qty).length;
     var bar = count ? 'Выбрано позиций: ' + count : 'Позиции не выбраны';
     if (m.inputErrors) bar += ' · ⚠ проверьте ввод';
-    if (m.SHURE_AUTO) bar += ' · ℹ добавлены антенны Shure';
+    if (m.IEM_AUTO) bar += ' · ℹ добавлены антенны для IEM';
+    if (m.SHURE_AUTO) bar += ' · ℹ добавлены антенны Shure, провода BNC и планка';
     if (m.RACK_AUTO) bar += ' · ℹ добавлены антенны, провода BNC и планка';
     $('bar-text').textContent = bar;
   }

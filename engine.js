@@ -167,10 +167,13 @@
     var rackOn = get('rack4') > 0 || get('rack5') > 0;
     var rackBoth = get('rack4') > 0 && get('rack5') > 0;
     setMax('bnc', rackBoth ? 2 : 0);
-    setMax('bncw', rackOn ? 2 : 0);
-    setMax('ant', rackOn ? 2 : 0);
-    setMax('plank', rackOn ? 1 : 0);
     var shureOn = get('shureR4') + get('shureR6') + get('shureR2') > 0;
+    var shureAnt = (opts && opts.shureAnt) || 'active';
+    var shureExt = shureOn && shureAnt !== 'none';
+    setMax('bncw', (rackOn ? 2 : 0) + (shureExt ? 2 : 0));
+    var iemRacks = get('iemR8') + get('iemR9');
+    setMax('ant', (rackOn ? 2 : 0) + iemRacks);
+    setMax('plank', (rackOn ? 1 : 0) + (shureExt ? 1 : 0));
     setMax('shAct', shureOn && shureAnt === 'active' ? 2 : 0);
     setMax('shPas', shureOn && shureAnt === 'passive' ? 2 : 0);
     var tx = ['senAHH', 'senBHH', 'shureHH', 'shureBP', 'senABP', 'senBBP', 'iemRx', 'senPlug']
@@ -225,7 +228,8 @@
     var dpaM = lim ? lim.total : 0;
     msg.N8 = dpaL > dpaM ? 'DPA 4099: микрофонов с креплениями ' + dpaL + ', а всего только ' + dpaM + ' — лишних ' + (dpaL - dpaM) + ' шт.' : '';
     msg.RACK_AUTO = !rackOn ? '' : 'Выбран рэк №4/№5: автоматически добавлены 2 антенны Sennheiser A 2003-UHF, 2 провода BNC и 1 планка' + (rackBoth ? '; так как выбраны оба рэка — ещё 2 BNC-перемычки между сплиттерами' : '') + '.';
-    msg.SHURE_AUTO = !shureOn || shureAnt === 'none' ? '' : 'Выбран рэк Shure: автоматически добавлены 2 антенны Shure ' + (shureAnt === 'active' ? 'активные' : 'пассивные') + '. Чтобы работать на полуволновых, выберите «Без внешних антенн».';
+    msg.SHURE_AUTO = !shureOn || shureAnt === 'none' ? '' : 'Выбран рэк Shure: автоматически добавлены 2 антенны Shure ' + (shureAnt === 'active' ? 'активные' : 'пассивные') + ', 2 провода BNC и 1 планка. Чтобы работать на полуволновых, выберите «Без внешних антенн».';
+    msg.IEM_AUTO = iemRacks > 0 ? 'Выбран рэк IEM №8/№9: автоматически добавлено по 1 антенне Sennheiser A 2003-UHF на каждый рэк (' + iemRacks + ' шт.).' : '';
     msg.N3N4 = [msg.N3, msg.N4].filter(Boolean).join(' | ');
     msg.inputErrors = ['N2', 'N3', 'N4', 'N5', 'N8'].map(function (k) { return msg[k]; }).filter(Boolean).join(' | ');
     var shortList = calc.filter(function (c) { return c.short > 0; })
