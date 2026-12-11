@@ -94,6 +94,8 @@
     bncw: [139, 'Провода BNC'],
     ant: [79, 'Антенна Sennheiser A 2003-UHF'],
     plank: [120, 'Планка'],
+    shAct: [82, 'Антенна Shure активная'],
+    shPas: [83, 'Антенна Shure пассивная'],
     shureHH: [69, 'Р/микрофон Shure ULXD'],
     shureBP: [70, 'Боди-пак Shure ULXD'],
     shureR4: [96, 'Рэк №10 ULXD 4'],
@@ -143,7 +145,9 @@
   }
 
   /* ---------- Расчёт ---------- */
-  function compute(cat, qty) {
+  function compute(cat, qty, opts) {
+    opts = opts || {};
+    var shureAnt = opts.shureAnt || 'active';
     var warnings = [];
     var R = resolveRules(cat, warnings);
     var E = {};
@@ -166,6 +170,9 @@
     setMax('bncw', rackOn ? 2 : 0);
     setMax('ant', rackOn ? 2 : 0);
     setMax('plank', rackOn ? 1 : 0);
+    var shureOn = get('shureR4') + get('shureR6') + get('shureR2') > 0;
+    setMax('shAct', shureOn && shureAnt === 'active' ? 2 : 0);
+    setMax('shPas', shureOn && shureAnt === 'passive' ? 2 : 0);
     var tx = ['senAHH', 'senBHH', 'shureHH', 'shureBP', 'senABP', 'senBBP', 'iemRx', 'senPlug']
       .reduce(function (s, k) { return s + get(k); }, 0);
     setMax('battAA', 2 * tx);
@@ -218,6 +225,7 @@
     var dpaM = lim ? lim.total : 0;
     msg.N8 = dpaL > dpaM ? 'DPA 4099: микрофонов с креплениями ' + dpaL + ', а всего только ' + dpaM + ' — лишних ' + (dpaL - dpaM) + ' шт.' : '';
     msg.RACK_AUTO = !rackOn ? '' : 'Выбран рэк №4/№5: автоматически добавлены 2 антенны Sennheiser A 2003-UHF, 2 провода BNC и 1 планка' + (rackBoth ? '; так как выбраны оба рэка — ещё 2 BNC-перемычки между сплиттерами' : '') + '.';
+    msg.SHURE_AUTO = !shureOn || shureAnt === 'none' ? '' : 'Выбран рэк Shure: автоматически добавлены 2 антенны Shure ' + (shureAnt === 'active' ? 'активные' : 'пассивные') + '. Чтобы работать на полуволновых, выберите «Без внешних антенн».';
     msg.N3N4 = [msg.N3, msg.N4].filter(Boolean).join(' | ');
     msg.inputErrors = ['N2', 'N3', 'N4', 'N5', 'N8'].map(function (k) { return msg[k]; }).filter(Boolean).join(' | ');
     var shortList = calc.filter(function (c) { return c.short > 0; })

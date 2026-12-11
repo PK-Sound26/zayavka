@@ -99,3 +99,9 @@ td.c{text-align:center}
 .sec-msg.info{background:var(--ok-bg);color:var(--tint-fg)}
 .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .top-row #btn-new{margin-left:auto}
+
+.item.auto .stepper input::placeholder{color:var(--accent);opacity:1;font-weight:600}
+.item.auto .item-meta{color:var(--accent)}
+.shure-sel{margin:10px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px}
+.shure-sel .radio{display:flex;align-items:center;gap:8px;padding:8px 0;min-height:var(--tap)}
+.shure-sel .radio input{width:20px;height:20px}

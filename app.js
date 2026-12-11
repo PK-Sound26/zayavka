@@ -6,7 +6,7 @@
   var KEY_STATE = 'zayavka.state.v1', KEY_CAT = 'zayavka.catalog.v1';
 
   var $ = function (id) { return document.getElementById(id); };
-  var state = { event: '', person: '', from: '', to: '', qty: {} };
+  var state = { event: '', person: '', from: '', to: '', qty: {}, shureAnt: 'active' };
   var cat = null, catSource = '', lastCalc = null;
   var searchText = {};
 
@@ -22,6 +22,7 @@
         state.event = s.event || ''; state.person = s.person || '';
         state.from = s.from || ''; state.to = s.to || '';
         state.qty = s.qty && typeof s.qty === 'object' ? s.qty : {};
+        state.shureAnt = ['active', 'passive', 'none'].indexOf(s.shureAnt) >= 0 ? s.shureAnt : 'active';
       }
     } catch (e) { /* игнорируем */ }
   }
@@ -85,7 +86,7 @@
   }
 
   function calcByName() {
-    lastCalc = Engine.compute(cat, state.qty);
+    lastCalc = Engine.compute(cat, state.qty, { shureAnt: state.shureAnt });
     var m = {};
     lastCalc.calc.forEach(function (c) { m[c.item.name] = c; });
     return m;
@@ -118,13 +119,17 @@
     row.appendChild(st);
     function set(n) { setQty(name, n); input.value = state.qty[name] || ''; }
     var step = isPair(name) ? 2 : 1;
-    minus.addEventListener('click', function () { set((state.qty[name] || 0) - step); });
-    plus.addEventListener('click', function () { set((state.qty[name] || 0) + step); });
+    minus.addEventListener('click', function () { set(Math.max(state.qty[name] || 0, totalOf(name)) - step); });
+    plus.addEventListener('click', function () { set(Math.max(state.qty[name] || 0, totalOf(name)) + step); });
     input.addEventListener('change', function () { set(parseInt(input.value, 10) || 0); });
     void it;
     return row;
   }
 
+  function totalOf(name) {
+    var c = lastCalc && lastCalc.calc.filter(function (x) { return x.item.name === name; })[0];
+    return c ? c.total : 0;
+  }
   function isPair(name) { return !!(lastCalc && lastCalc.pairs && lastCalc.pairs.indexOf(name) >= 0); }
   function setQty(name, n) {
     n = Math.max(0, Math.min(999, Math.round(n)));
@@ -151,6 +156,7 @@
       d.appendChild(s);
       var body = el('div', 'sec-body');
       sec.msgs.forEach(function (key) {
+        if (key === 'SHURE_ANT') { body.appendChild(shureSelector()); return; }
         var m = el('div', 'sec-msg'); m.dataset.msg = key; m.hidden = true; body.appendChild(m);
       });
       sec.groups.forEach(function (g, gi) {
@@ -163,6 +169,18 @@
       host.appendChild(d);
     });
     refreshFast();
+  }
+
+  function shureSelector() {
+    var box = el('div', 'shure-sel');
+    box.appendChild(el('div', 'grp-title', 'Антенны Shure (добавляются к рэку Shure)'));
+    [['active', 'Активные'], ['passive', 'Пассивные'], ['none', 'Без внешних антенн (полуволновые)']].forEach(function (o) {
+      var l = el('label', 'radio'), r = el('input'); r.type = 'radio'; r.name = 'shant'; r.value = o[0];
+      r.checked = state.shureAnt === o[0];
+      r.addEventListener('change', function () { state.shureAnt = o[0]; saveState(); refreshFast(); });
+      l.appendChild(r); l.appendChild(el('span', '', ' ' + o[1])); box.appendChild(l);
+    });
+    return box;
   }
 
   function bigGroup(key, g) {
@@ -198,12 +216,16 @@
     // строки позиций
     Array.prototype.forEach.call(document.querySelectorAll('#sections .item'), function (row) {
       var name = row.dataset.name, q = state.qty[name] || 0, c = byName[name], it = cat.byName[name];
-      row.classList.toggle('on', q > 0);
+      var tot = c ? c.total : q, auto = tot > q;
+      row.classList.toggle('on', tot > 0);
+      row.classList.toggle('auto', auto);
       var inp = row.querySelector('input');
       if (document.activeElement !== inp) inp.value = q || '';
+      inp.placeholder = auto ? String(tot) : '0';
       var meta = row.querySelector('[data-meta]');
       var txt = it && it.track ? 'склад ' + it.stock + ' · канал ' + it.channel : 'без учёта остатков';
       if (isPair(name)) txt += ' · только парами (2, 4, 6…)';
+      if (auto) txt += ' · ✓ уже добавлено автоматически: ' + tot + ' — дополнительно брать не нужно';
       var over = c && c.short > 0 && q > 0;
       if (over) txt += ' · не хватает ' + c.short;
       meta.textContent = txt;
@@ -219,12 +241,13 @@
     var m = lastCalc.messages;
     Array.prototype.forEach.call(document.querySelectorAll('#sections .sec-msg'), function (box) {
       var t = box.dataset.msg === 'N3N4' ? m.N3N4 : m[box.dataset.msg];
-      box.hidden = !t; box.textContent = t ? (box.dataset.msg === 'RACK_AUTO' ? 'ℹ ' : '⚠ ') + t : '';
-      box.classList.toggle('info', box.dataset.msg === 'RACK_AUTO');
+      box.hidden = !t; box.textContent = t ? (/_AUTO$/.test(box.dataset.msg) ? 'ℹ ' : '⚠ ') + t : '';
+      box.classList.toggle('info', /_AUTO$/.test(box.dataset.msg));
     });
     var count = Object.keys(state.qty).length;
     var bar = count ? 'Выбрано позиций: ' + count : 'Позиции не выбраны';
     if (m.inputErrors) bar += ' · ⚠ проверьте ввод';
+    if (m.SHURE_AUTO) bar += ' · ℹ добавлены антенны Shure';
     if (m.RACK_AUTO) bar += ' · ℹ добавлены антенны, провода BNC и планка';
     $('bar-text').textContent = bar;
   }
@@ -235,7 +258,7 @@
     return m ? m[3] + '.' + m[2] + '.' + m[1] : '';
   }
   function reqData() {
-    var r = Engine.compute(cat, state.qty);
+    var r = Engine.compute(cat, state.qty, { shureAnt: state.shureAnt });
     return {
       event: state.event.trim(), person: state.person.trim(),
       dateFrom: fmtDate(state.from), dateTo: fmtDate(state.to),
