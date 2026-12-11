@@ -132,5 +132,5 @@ label.pre-import{background:transparent;border:1px solid var(--line);border-radi
 .top-row button{white-space:nowrap;padding-left:10px;padding-right:10px}
 .top-row #btn-help{padding:0}
 .top-row{display:grid;grid-template-columns:1fr auto 1fr}
-.top-row #btn-presets{justify-self:start}
-.top-row #btn-new{justify-self:end}
+.top-row #btn-new{justify-self:start}
+.top-row #btn-presets{justify-self:end}
