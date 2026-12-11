@@ -140,6 +140,118 @@
     refreshFast();
   }
 
+
+  /* ---------- личные пресеты (только на этом устройстве) ---------- */
+  var KEY_PRE = 'zayavka.presets.v1';
+  function getPresets() {
+    try { var a = JSON.parse(lsGet(KEY_PRE) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+  function putPresets(a) { lsSet(KEY_PRE, JSON.stringify(a)); }
+  function preMsg(t, bad) {
+    var b = $('pre-msg'); b.hidden = !t; b.textContent = t || '';
+    b.className = 'pre-msg' + (bad ? ' bad' : '');
+  }
+  function fmtShort(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+    return m ? m[3] + '.' + m[2] + '.' + m[1] : '';
+  }
+  function plural(n, a, b, c) {
+    var m = n % 100, d = n % 10;
+    return (m > 10 && m < 20) ? c : d === 1 ? a : (d >= 2 && d <= 4) ? b : c;
+  }
+  function renderPresets() {
+    var list = $('pre-list'); list.innerHTML = '';
+    var ps = getPresets();
+    if (!ps.length) { list.appendChild(el('p', 'hint', 'Пока нет сохранённых пресетов.')); return; }
+    ps.forEach(function (p, i) {
+      var n = Object.keys(p.qty || {}).length;
+      var row = el('div', 'pre-item');
+      var main = el('div', 'pre-main');
+      main.appendChild(el('span', 'pre-name', p.name));
+      main.appendChild(el('span', 'pre-meta', n + ' ' + plural(n, 'позиция', 'позиции', 'позиций') + (p.t ? ' · ' + fmtShort(p.t) : '')));
+      row.appendChild(main);
+      var load = el('button', 'ghost', 'Загрузить'); load.type = 'button';
+      var del = el('button', 'ghost', '✕'); del.type = 'button'; del.setAttribute('aria-label', 'Удалить пресет ' + p.name);
+      var armedLoad = false, armedDel = false;
+      load.addEventListener('click', function () {
+        if (Object.keys(state.qty).length && !armedLoad) { armedLoad = true; load.textContent = 'Заменить?'; return; }
+        applyPreset(i);
+      });
+      del.addEventListener('click', function () {
+        if (!armedDel) { armedDel = true; del.textContent = 'Удалить?'; return; }
+        var a = getPresets(); a.splice(i, 1); putPresets(a); preMsg('Пресет удалён'); renderPresets();
+      });
+      row.appendChild(load); row.appendChild(del);
+      list.appendChild(row);
+    });
+  }
+  function applyPreset(i) {
+    var p = getPresets()[i];
+    if (!p) return;
+    if (!cat) { preMsg('Каталог ещё не загружен — попробуйте через несколько секунд.', true); return; }
+    var q = {}, skipped = 0;
+    Object.keys(p.qty || {}).forEach(function (name) {
+      var n = Math.round(Number(p.qty[name]) || 0);
+      if (n > 0 && cat.byName[name]) q[name] = Math.min(999, n); else skipped++;
+    });
+    state.qty = q;
+    state.shureAnt = ['active', 'passive', 'none'].indexOf(p.shureAnt) >= 0 ? p.shureAnt : 'active';
+    state.bp = p.bp && typeof p.bp === 'object' ? p.bp : {};
+    saveState(); renderAll(); show('input');
+    var ok = Object.keys(q).length;
+    preMsg('Загружено: ' + ok + ' ' + plural(ok, 'позиция', 'позиции', 'позиций') + '.' +
+      (skipped ? ' Пропущено ' + skipped + ': таких позиций уже нет в каталоге.' : ''), skipped > 0);
+    renderPresets();
+  }
+  function savePreset() {
+    var name = $('pre-name').value.trim();
+    if (!name) { preMsg('Введите название пресета.', true); return; }
+    if (!Object.keys(state.qty).length) { preMsg('Сначала выберите позиции — сохранять пока нечего.', true); return; }
+    var a = getPresets(), item = {
+      name: name, qty: JSON.parse(JSON.stringify(state.qty)), shureAnt: state.shureAnt,
+      bp: JSON.parse(JSON.stringify(state.bp || {})), t: new Date().toISOString()
+    };
+    var idx = -1; a.forEach(function (x, i) { if (x.name.toLowerCase() === name.toLowerCase()) idx = i; });
+    if (idx >= 0) a[idx] = item; else a.push(item);
+    putPresets(a);
+    $('pre-name').value = '';
+    preMsg(idx >= 0 ? 'Пресет «' + name + '» обновлён.' : 'Пресет «' + name + '» сохранён.');
+    renderPresets();
+  }
+  function exportPresets() {
+    var a = getPresets();
+    if (!a.length) { preMsg('Нечего сохранять: пресетов пока нет.', true); return; }
+    var blob = new Blob([JSON.stringify({ app: 'babochka', v: 1, presets: a }, null, 1)], { type: 'application/json' });
+    var link = document.createElement('a');
+    link.href = URL.createObjectURL(blob); link.download = 'Бабочка-пресеты.json';
+    document.body.appendChild(link); link.click();
+    setTimeout(function () { URL.revokeObjectURL(link.href); link.remove(); }, 1000);
+    preMsg('Файл сохранён. Его можно отправить на другое устройство и загрузить там кнопкой «Загрузить из файла».');
+  }
+  function importPresets(file) {
+    if (!file) return;
+    var rd = new FileReader();
+    rd.onload = function () {
+      try {
+        var d = JSON.parse(String(rd.result)), inc = Array.isArray(d) ? d : d.presets;
+        if (!Array.isArray(inc)) throw new Error('формат');
+        var a = getPresets(), added = 0;
+        inc.forEach(function (p) {
+          if (!p || typeof p.name !== 'string' || !p.name.trim() || !p.qty || typeof p.qty !== 'object') return;
+          var item = { name: p.name.trim().slice(0, 60), qty: p.qty, shureAnt: p.shureAnt, bp: p.bp && typeof p.bp === 'object' ? p.bp : {}, t: p.t || new Date().toISOString() };
+          var idx = -1; a.forEach(function (x, i) { if (x.name.toLowerCase() === item.name.toLowerCase()) idx = i; });
+          if (idx >= 0) a[idx] = item; else a.push(item);
+          added++;
+        });
+        putPresets(a);
+        preMsg(added ? 'Из файла загружено пресетов: ' + added + '.' : 'В файле не нашлось пресетов.', !added);
+        renderPresets();
+      } catch (e) { preMsg('Не удалось прочитать файл: это не файл пресетов «Бабочки».', true); }
+      $('pre-import').value = '';
+    };
+    rd.readAsText(file);
+  }
+
   function renderAll() {
     $('f-event').value = state.event; $('f-person').value = state.person;
     $('f-from').value = state.from; $('f-to').value = state.to;
@@ -454,6 +566,12 @@
     });
     $('btn-open').addEventListener('click', function () { show('review'); });
     $('btn-back').addEventListener('click', function () { show('input'); });
+    $('btn-presets').addEventListener('click', function () { preMsg(''); renderPresets(); $('presets').hidden = false; });
+    $('pre-close').addEventListener('click', function () { $('presets').hidden = true; });
+    $('pre-save').addEventListener('click', savePreset);
+    $('pre-name').addEventListener('keydown', function (e) { if (e.key === 'Enter') savePreset(); });
+    $('pre-export').addEventListener('click', exportPresets);
+    $('pre-import').addEventListener('change', function () { importPresets(this.files && this.files[0]); });
     $('btn-refresh').addEventListener('click', function () {
       // сбрасывает кэш приложения и перезагружает; введённые данные сохраняются
       var b = $('btn-refresh'); b.disabled = true; b.textContent = 'Обновляю…';

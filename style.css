@@ -98,7 +98,8 @@ td.c{text-align:center}
 
 .sec-msg.info{background:var(--ok-bg);color:var(--tint-fg)}
 .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
-.top-row #btn-refresh{margin-left:auto}
+.top-row #btn-presets{margin-left:auto}
+.top-row #btn-refresh{margin-left:0}
 .top-row #btn-new{margin-left:0}
 
 .item.auto .stepper input::placeholder{color:var(--accent);opacity:1;font-weight:600}
@@ -110,3 +111,16 @@ td.c{text-align:center}
 .bp-info{font-size:.85rem;color:var(--muted);margin:2px 0 6px}
 .bp-info.ask{color:var(--err)}
 .bp-sel{margin:10px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px}
+
+.presets-box{max-height:88vh;overflow:auto}
+.pre-save{display:flex;gap:8px}.pre-save input{flex:1;min-width:0}
+.pre-msg{margin:10px 0;padding:8px 10px;border-radius:8px;background:var(--ok-bg);color:var(--tint-fg);font-size:.88rem}
+.pre-msg.bad{background:var(--err-bg);color:var(--err)}
+.pre-list{margin:10px 0}
+.pre-item{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.pre-main{flex:1;min-width:0}.pre-name{display:block;font-weight:600;overflow-wrap:anywhere}
+.pre-meta{display:block;font-size:.78rem;color:var(--muted)}
+.pre-files{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.pre-import{display:inline-grid;place-items:center;cursor:pointer}
+label.pre-import{background:transparent;border:1px solid var(--line);border-radius:var(--radius);min-height:38px;padding:0 14px;font:inherit}
+.pre-save input{min-height:var(--tap)}
