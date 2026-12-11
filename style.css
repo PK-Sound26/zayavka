@@ -105,3 +105,7 @@ td.c{text-align:center}
 .shure-sel{margin:10px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px}
 .shure-sel .radio{display:flex;align-items:center;gap:8px;padding:8px 0;min-height:var(--tap)}
 .shure-sel .radio input{width:20px;height:20px}
+.bp-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0}
+.bp-info{font-size:.85rem;color:var(--muted);margin:2px 0 6px}
+.bp-info.ask{color:var(--err)}
+.bp-sel{margin:10px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px}

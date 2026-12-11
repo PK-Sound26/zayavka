@@ -6,7 +6,7 @@
   var KEY_STATE = 'zayavka.state.v1', KEY_CAT = 'zayavka.catalog.v1';
 
   var $ = function (id) { return document.getElementById(id); };
-  var state = { event: '', person: '', from: '', to: '', qty: {}, shureAnt: 'active' };
+  var state = { event: '', person: '', from: '', to: '', qty: {}, shureAnt: 'active', bp: {} };
   var cat = null, catSource = '', lastCalc = null;
   var searchText = {};
 
@@ -22,6 +22,7 @@
         state.event = s.event || ''; state.person = s.person || '';
         state.from = s.from || ''; state.to = s.to || '';
         state.qty = s.qty && typeof s.qty === 'object' ? s.qty : {};
+        state.bp = s.bp && typeof s.bp === 'object' ? s.bp : {};
         state.shureAnt = ['active', 'passive', 'none'].indexOf(s.shureAnt) >= 0 ? s.shureAnt : 'active';
       }
     } catch (e) { /* игнорируем */ }
@@ -86,7 +87,7 @@
   }
 
   function calcByName() {
-    lastCalc = Engine.compute(cat, state.qty, { shureAnt: state.shureAnt });
+    lastCalc = Engine.compute(cat, state.qty, { shureAnt: state.shureAnt, bp: state.bp });
     var m = {};
     lastCalc.calc.forEach(function (c) { m[c.item.name] = c; });
     return m;
@@ -163,7 +164,9 @@
         if (g.title) body.appendChild(el('div', 'grp-title', g.title));
         if (g.big) body.appendChild(bigGroup(i + '-' + gi, g));
         else g.names.forEach(function (n) { body.appendChild(itemRow(n)); });
+        if (g.title.indexOf('Sennheiser:') === 0) body.appendChild(bpSelector('se', 'Sennheiser'));
         if (g.title.indexOf('Shure ULXD') === 0) {
+          body.appendChild(bpSelector('sh', 'Shure'));
           body.appendChild(shureSelector());
           var sm = el('div', 'sec-msg'); sm.dataset.msg = 'SHURE_AUTO'; sm.hidden = true; body.appendChild(sm);
         }
@@ -173,6 +176,28 @@
       host.appendChild(d);
     });
     refreshFast();
+  }
+
+  var BP_KINDS = [['Dpa', 'Микрофон DPA'], ['Head', 'Гарнитура'], ['Inst', 'Инструмент']];
+  function bpSelector(pre, label) {
+    var box = el('div', 'bp-sel'); box.dataset.pre = pre; box.hidden = true;
+    box.appendChild(el('div', 'grp-title', 'Что подключаем к боди-пакам ' + label + '?'));
+    var info = el('div', 'bp-info'); info.dataset.bpinfo = pre; box.appendChild(info);
+    BP_KINDS.forEach(function (k) {
+      var key = pre + k[0], row = el('div', 'bp-row');
+      row.appendChild(el('span', 'bp-lbl', k[1]));
+      var st = el('div', 'stepper');
+      var m = el('button', '', '−'), pl = el('button', '', '+'), inp = el('input');
+      m.type = pl.type = 'button'; inp.type = 'number'; inp.min = '0'; inp.inputMode = 'numeric'; inp.placeholder = '0';
+      inp.dataset.bpkey = key;
+      function put(n) { n = Math.max(0, Math.min(99, Math.round(n) || 0)); if (n) state.bp[key] = n; else delete state.bp[key]; saveState(); refreshFast(); }
+      m.addEventListener('click', function () { put((state.bp[key] || 0) - 1); });
+      pl.addEventListener('click', function () { put((state.bp[key] || 0) + 1); });
+      inp.addEventListener('change', function () { put(parseInt(inp.value, 10) || 0); });
+      st.appendChild(m); st.appendChild(inp); st.appendChild(pl); row.appendChild(st); box.appendChild(row);
+    });
+    box.appendChild(el('div', 'hint', 'Микрофон DPA: добавится адаптер MicroDot. Гарнитура: ничего. Инструмент: ' + (pre === 'se' ? 'добавится кабель Jack – miniJack.' : 'для Shure кабель автоматически не добавляется.')));
+    return box;
   }
 
   function shureSelector() {
@@ -241,6 +266,21 @@
       var b = d.querySelector('.badge');
       b.hidden = !n; b.textContent = n;
     });
+    // что подключаем к боди-пакам
+    var bpi = lastCalc.bp;
+    Array.prototype.forEach.call(document.querySelectorAll('.bp-sel'), function (b) {
+      var pre = b.dataset.pre, n = bpi[pre + 'N'];
+      b.hidden = !n;
+      if (!n) return;
+      ['Dpa', 'Head', 'Inst'].forEach(function (k) {
+        var inp = b.querySelector('input[data-bpkey=' + pre + k + ']');
+        if (document.activeElement !== inp) inp.value = bpi[pre + k] || '';
+      });
+      var free = bpi[pre + 'Free'];
+      var t = el('span', '', 'Боди-паков: ' + n + (free > 0 ? ' · не указано: ' + free : ' · всё указано ✓'));
+      var info = b.querySelector('[data-bpinfo=' + pre + ']'); info.innerHTML = ''; info.appendChild(t);
+      info.className = 'bp-info' + (free > 0 ? ' ask' : '');
+    });
     // переключатель антенн Shure: только при выбранном рэке Shure
     var shureOn = [96, 97, 98].some(function (r) { var it = cat.byRow[r]; return it && (state.qty[it.name] || 0) > 0; });
     Array.prototype.forEach.call(document.querySelectorAll('.shure-sel'), function (b) { b.hidden = !shureOn; });
@@ -254,6 +294,7 @@
     var count = Object.keys(state.qty).length;
     var bar = count ? 'Выбрано позиций: ' + count : 'Позиции не выбраны';
     if (m.inputErrors) bar += ' · ⚠ проверьте ввод';
+    if (m.BP_AUTO) bar += ' · ℹ ' + m.BP_AUTO.replace(/^К боди-пакам автоматически добавлено: /, 'к боди-пакам добавлено: ').replace(/\.$/, '');
     if (m.IEM_AUTO) bar += ' · ℹ добавлены антенны для IEM';
     if (m.SHURE_AUTO) bar += ' · ℹ добавлены антенны Shure, провода BNC и планка';
     if (m.RACK_AUTO) bar += ' · ℹ добавлены антенны, провода BNC и планка';
@@ -266,7 +307,7 @@
     return m ? m[3] + '.' + m[2] + '.' + m[1] : '';
   }
   function reqData() {
-    var r = Engine.compute(cat, state.qty, { shureAnt: state.shureAnt });
+    var r = Engine.compute(cat, state.qty, { shureAnt: state.shureAnt, bp: state.bp });
     return {
       event: state.event.trim(), person: state.person.trim(),
       dateFrom: fmtDate(state.from), dateTo: fmtDate(state.to),

@@ -94,6 +94,9 @@
     bncw: [139, 'Провода BNC'],
     ant: [79, 'Антенна Sennheiser A 2003-UHF'],
     plank: [120, 'Планка'],
+    adSen: [155, 'Адаптер MicroDot – miniJack (Sennheiser)'],
+    adShu: [156, 'Адаптер MicroDot – TA4F (Shure)'],
+    cabJM: [136, 'Кабель Jack 6,3 (угловой) – MiniJack 3,5'],
     shAct: [82, 'Антенна Shure активная'],
     shPas: [83, 'Антенна Shure пассивная'],
     shureHH: [69, 'Р/микрофон Shure ULXD'],
@@ -171,6 +174,17 @@
     var shureAnt = (opts && opts.shureAnt) || 'active';
     var shureExt = shureOn && shureAnt !== 'none';
     setMax('bncw', (rackOn ? 2 : 0) + (shureExt ? 2 : 0));
+    // что подключаем к боди-пакам: DPA -> адаптер MicroDot, инструмент -> кабель Jack–miniJack (Sennheiser)
+    var bp = opts.bp || {};
+    var nSh = get('shureBP'), nSe = get('senABP') + get('senBBP');
+    function cl(v, m) { return Math.max(0, Math.min(m, Math.floor(Number(v) || 0))); }
+    var shDpa = cl(bp.shDpa, nSh), shInst = cl(bp.shInst, nSh - shDpa), shHead = cl(bp.shHead, nSh - shDpa - shInst);
+    var seDpa = cl(bp.seDpa, nSe), seInst = cl(bp.seInst, nSe - seDpa), seHead = cl(bp.seHead, nSe - seDpa - seInst);
+    setMax('adShu', shDpa);
+    setMax('adSen', seDpa);
+    setMax('cabJM', seInst);
+    var bpInfo = { shN: nSh, seN: nSe, shDpa: shDpa, shInst: shInst, shHead: shHead, seDpa: seDpa, seInst: seInst, seHead: seHead,
+      shFree: nSh - shDpa - shInst - shHead, seFree: nSe - seDpa - seInst - seHead };
     var iemRacks = get('iemR8') + get('iemR9');
     setMax('ant', (rackOn ? 2 : 0) + iemRacks);
     setMax('plank', (rackOn ? 1 : 0) + (shureExt ? 1 : 0));
@@ -230,6 +244,13 @@
     msg.RACK_AUTO = !rackOn ? '' : 'Выбран рэк №4/№5: автоматически добавлены 2 антенны Sennheiser A 2003-UHF, 2 провода BNC и 1 планка' + (rackBoth ? '; так как выбраны оба рэка — ещё 2 BNC-перемычки между сплиттерами' : '') + '.';
     msg.SHURE_AUTO = !shureOn || shureAnt === 'none' ? '' : 'Выбран рэк Shure: автоматически добавлены 2 антенны Shure ' + (shureAnt === 'active' ? 'активные' : 'пассивные') + ', 2 провода BNC и 1 планка. Чтобы работать на полуволновых, выберите «Без внешних антенн».';
     msg.IEM_AUTO = iemRacks > 0 ? 'Выбран рэк IEM №8/№9: автоматически добавлено по 1 антенне Sennheiser A 2003-UHF на каждый рэк (' + iemRacks + ' шт.).' : '';
+    var bpAdd = [];
+    if (shDpa) bpAdd.push(shDpa + ' адаптер(а) MicroDot – TA4F (Shure)');
+    if (seDpa) bpAdd.push(seDpa + ' адаптер(а) MicroDot – miniJack (Sennheiser)');
+    if (seInst) bpAdd.push(seInst + ' кабель(я) Jack 6,3 – miniJack 3,5');
+    msg.BP_AUTO = bpAdd.length ? 'К боди-пакам автоматически добавлено: ' + bpAdd.join(', ') + '.' : '';
+    msg.BP_ASK = (bpInfo.shFree > 0 || bpInfo.seFree > 0)
+      ? 'Укажите, что подключаете к боди-пакам' + (bpInfo.shFree > 0 ? ' Shure (' + bpInfo.shFree + ' шт.)' : '') + (bpInfo.seFree > 0 ? ' Sennheiser (' + bpInfo.seFree + ' шт.)' : '') + ' — от этого зависят адаптеры и кабели.' : '';
     msg.N3N4 = [msg.N3, msg.N4].filter(Boolean).join(' | ');
     msg.inputErrors = ['N2', 'N3', 'N4', 'N5', 'N8'].map(function (k) { return msg[k]; }).filter(Boolean).join(' | ');
     var shortList = calc.filter(function (c) { return c.short > 0; })
@@ -237,7 +258,7 @@
     msg.shortage = shortList.length ? '⚠ НЕ ХВАТАЕТ: ' + shortList.join('; ') : '';
     msg.channel = channel.length ? '⚠ Есть позиции с канала (' + channel.length + ') — проверьте занятость на канале' : '';
 
-    return { warehouse: warehouse, channel: channel, messages: msg, warnings: warnings, calc: calc, pairs: pairs };
+    return { bp: bpInfo, warehouse: warehouse, channel: channel, messages: msg, warnings: warnings, calc: calc, pairs: pairs };
   }
 
   /* ---------- Списки разделов «Ввода» ---------- */

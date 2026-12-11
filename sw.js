@@ -1,4 +1,4 @@
-var V='zayavka-v13';
+var V='zayavka-v14';
 var FILES=['./','index.html','style.css','app.js','engine.js','sections.js','docx-export.js','catalog-snapshot.js','vendor/docx.iife.js','manifest.webmanifest','icon-192.png','apple-touch-icon.png'];
 self.addEventListener('install',function(e){e.waitUntil(caches.open(V).then(function(c){return c.addAll(FILES);}).then(function(){return self.skipWaiting();}));});
 self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(k){return Promise.all(k.filter(function(x){return x!==V;}).map(function(x){return caches.delete(x);}));}).then(function(){return self.clients.claim();}));});
