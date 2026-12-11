@@ -454,6 +454,14 @@
     });
     $('btn-open').addEventListener('click', function () { show('review'); });
     $('btn-back').addEventListener('click', function () { show('input'); });
+    $('btn-refresh').addEventListener('click', function () {
+      // сбрасывает кэш приложения и перезагружает; введённые данные сохраняются
+      var b = $('btn-refresh'); b.disabled = true; b.textContent = 'Обновляю…';
+      var jobs = [];
+      try { if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })); } catch (e) { /* ничего */ }
+      try { if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })); } catch (e) { /* ничего */ }
+      Promise.all(jobs).catch(function () { }).then(function () { location.reload(); });
+    });
     $('btn-new').addEventListener('click', function () { $('confirm').hidden = false; });
     $('confirm-no').addEventListener('click', function () { $('confirm').hidden = true; });
     $('confirm-yes').addEventListener('click', function () {
