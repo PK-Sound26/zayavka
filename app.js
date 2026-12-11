@@ -237,6 +237,9 @@
       var b = d.querySelector('.badge');
       b.hidden = !n; b.textContent = n;
     });
+    // переключатель антенн Shure: только при выбранном рэке Shure
+    var shureOn = [96, 97, 98].some(function (r) { var it = cat.byRow[r]; return it && (state.qty[it.name] || 0) > 0; });
+    Array.prototype.forEach.call(document.querySelectorAll('.shure-sel'), function (b) { b.hidden = !shureOn; });
     // сообщения в разделах
     var m = lastCalc.messages;
     Array.prototype.forEach.call(document.querySelectorAll('#sections .sec-msg'), function (box) {
