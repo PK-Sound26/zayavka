@@ -156,13 +156,17 @@
       d.appendChild(s);
       var body = el('div', 'sec-body');
       sec.msgs.forEach(function (key) {
-        if (key === 'SHURE_ANT') { body.appendChild(shureSelector()); return; }
+        if (key === 'SHURE_ANT' || key === 'SHURE_AUTO') return;
         var m = el('div', 'sec-msg'); m.dataset.msg = key; m.hidden = true; body.appendChild(m);
       });
       sec.groups.forEach(function (g, gi) {
         if (g.title) body.appendChild(el('div', 'grp-title', g.title));
         if (g.big) body.appendChild(bigGroup(i + '-' + gi, g));
         else g.names.forEach(function (n) { body.appendChild(itemRow(n)); });
+        if (g.title.indexOf('Shure ULXD') === 0) {
+          body.appendChild(shureSelector());
+          var sm = el('div', 'sec-msg'); sm.dataset.msg = 'SHURE_AUTO'; sm.hidden = true; body.appendChild(sm);
+        }
       });
       d.appendChild(body);
       d._names = [].concat.apply([], sec.groups.map(function (g) { return g.names; }));
