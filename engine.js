@@ -263,12 +263,14 @@
   }
 
   /* ---------- Списки разделов «Ввода» ---------- */
+  // позиции, которые заказываются только в составе рэков (в списках для выбора не показываются)
+  var RACK_ONLY = /^Приёмник Shure ULXD/i;
   function listFromRefs(cat, refs) {
     var seen = {}, out = [];
     refs.forEach(function (r) {
       for (var row = r[1]; row <= r[2]; row++) {
         var v = gridCell(cat.grid, r[0], row);
-        if (v && !seen[v]) { seen[v] = 1; out.push(v); }
+        if (v && !seen[v] && !RACK_ONLY.test(v)) { seen[v] = 1; out.push(v); }
       }
     });
     return out;
