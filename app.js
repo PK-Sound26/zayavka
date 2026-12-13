@@ -6,7 +6,7 @@
   var KEY_STATE = 'zayavka.state.v1', KEY_CAT = 'zayavka.catalog.v1';
 
   var $ = function (id) { return document.getElementById(id); };
-  var state = { event: '', person: '', from: '', to: '', qty: {}, shureAnt: 'active', bp: {} };
+  var state = { event: '', person: '', from: '', to: '', qty: {}, shureAnt: 'active', bp: {}, atChannel: false };
   var cat = null, catSource = '', lastCalc = null;
   var searchText = {};
 
@@ -24,6 +24,7 @@
         state.qty = s.qty && typeof s.qty === 'object' ? s.qty : {};
         state.bp = s.bp && typeof s.bp === 'object' ? s.bp : {};
         state.shureAnt = ['active', 'passive', 'none'].indexOf(s.shureAnt) >= 0 ? s.shureAnt : 'active';
+        state.atChannel = s.atChannel === true;
       }
     } catch (e) { /* игнорируем */ }
   }
@@ -87,7 +88,7 @@
   }
 
   function calcByName() {
-    lastCalc = Engine.compute(cat, state.qty, { shureAnt: state.shureAnt, bp: state.bp });
+    lastCalc = Engine.compute(cat, state.qty, { shureAnt: state.shureAnt, bp: state.bp, atChannel: state.atChannel });
     var m = {};
     lastCalc.calc.forEach(function (c) { m[c.item.name] = c; });
     return m;
@@ -255,6 +256,7 @@
   function renderAll() {
     $('f-event').value = state.event; $('f-person').value = state.person;
     $('f-from').value = state.from; $('f-to').value = state.to;
+    $('f-where').checked = state.atChannel;
     var host = $('sections');
     var open = {};
     Array.prototype.forEach.call(host.querySelectorAll('details.sec'), function (d) { open[d.dataset.i] = d.open; });
@@ -419,10 +421,10 @@
     return m ? m[3] + '.' + m[2] + '.' + m[1] : '';
   }
   function reqData() {
-    var r = Engine.compute(cat, state.qty, { shureAnt: state.shureAnt, bp: state.bp });
+    var r = Engine.compute(cat, state.qty, { shureAnt: state.shureAnt, bp: state.bp, atChannel: state.atChannel });
     return {
       event: state.event.trim(), person: state.person.trim(),
-      dateFrom: fmtDate(state.from), dateTo: fmtDate(state.to),
+      dateFrom: fmtDate(state.from), dateTo: fmtDate(state.to), where: state.atChannel ? 'ЕС (на канале)' : 'Выезд',
       warehouse: r.warehouse, channel: r.channel, result: r
     };
   }
@@ -438,7 +440,7 @@
   }
   function textVersion(d) {
     var L = ['Заявка на оборудование со склада ХПЧ', '',
-      'Мероприятие, локация: ' + d.event, 'Ответственный: ' + d.person,
+      'Мероприятие, локация: ' + d.event, 'Место работы: ' + d.where, 'Ответственный: ' + d.person,
       'Дата получения: ' + d.dateFrom, 'Дата возврата: ' + d.dateTo, '', 'СО СКЛАДА'];
     d.warehouse.forEach(function (r, i) { L.push((i + 1) + '. ' + r.name + ' — ' + r.qty + ' ' + r.unit + (r.note ? ' (' + r.note + ')' : '')); });
     if (d.channel.length) {
@@ -501,7 +503,7 @@
     var sheet = el('div', 'sheet');
     sheet.appendChild(el('h2', '', 'Заявка на оборудование со склада ХПЧ'));
     var dl = el('dl', 'meta');
-    [['Мероприятие, локация:', d.event], ['Ответственный:', d.person], ['Дата получения:', d.dateFrom], ['Дата возврата:', d.dateTo]]
+    [['Мероприятие, локация:', d.event], ['Место работы:', d.where], ['Ответственный:', d.person], ['Дата получения:', d.dateFrom], ['Дата возврата:', d.dateTo]]
       .forEach(function (p) { dl.appendChild(el('dt', '', p[0])); dl.appendChild(el('dd', '', p[1])); });
     sheet.appendChild(dl);
     sheet.appendChild(tableEl('СО СКЛАДА', d.warehouse, 'Отметка склада'));
@@ -561,6 +563,13 @@
     [['f-event', 'event'], ['f-person', 'person'], ['f-from', 'from'], ['f-to', 'to']].forEach(function (p) {
       $(p[0]).addEventListener('input', function () { state[p[1]] = this.value; saveState(); });
     });
+    $('f-where').addEventListener('change', function () { state.atChannel = this.checked; saveState(); refreshFast(); });
+    $('f-event').addEventListener('input', function () {
+      // слово «ЕС» в названии мероприятия само ставит галку (снять можно вручную)
+      if (!state.atChannel && /(^|[^a-zа-яё0-9])(ес|ec)([^a-zа-яё0-9]|$)/i.test(this.value)) {
+        state.atChannel = true; $('f-where').checked = true; saveState(); refreshFast();
+      }
+    });
     $('f-from').addEventListener('change', function () {
       if (!state.to) { state.to = state.from; $('f-to').value = state.to; saveState(); }
     });
@@ -577,7 +586,7 @@
     $('btn-new').addEventListener('click', function () { $('confirm').hidden = false; });
     $('confirm-no').addEventListener('click', function () { $('confirm').hidden = true; });
     $('confirm-yes').addEventListener('click', function () {
-      state.event = ''; state.from = ''; state.to = ''; state.qty = {}; searchText = {};
+      state.event = ''; state.from = ''; state.to = ''; state.atChannel = false; state.qty = {}; searchText = {};
       saveState(); $('confirm').hidden = true; renderAll(); show('input');
     });
   }

@@ -54,7 +54,7 @@
     }
     out.push(new Table({
       width: { size: W, type: WidthType.DXA }, columnWidths: [lw, vw],
-      rows: [field('Мероприятие, локация:', d.event), field('Ответственный:', d.person),
+      rows: [field('Мероприятие, локация:', d.event), field('Место работы:', d.where), field('Ответственный:', d.person),
         field('Дата получения:', d.dateFrom), field('Дата возврата:', d.dateTo)]
     }));
     out.push(para('', { after: 120 }));

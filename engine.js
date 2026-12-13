@@ -200,6 +200,7 @@
     var calc = cat.items.map(function (it) {
       var e = E[it.row] || 0, f, g;
       if (!it.track) { f = e; g = 0; }
+      else if (opts && opts.atChannel) { g = Math.min(e, it.channel); f = Math.min(e - g, it.stock); }
       else { f = Math.min(e, it.stock); g = Math.min(e - f, it.channel); }
       var h = e - f - g;
       return { item: it, total: e, stock: f, channel: g, short: h };
