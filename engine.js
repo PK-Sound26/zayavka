@@ -167,13 +167,15 @@
     setMax('amp', Math.ceil(get('monitor') / 4));
     setMax('mat', get('drumA') + get('drumB'));
     setMax('power', (get('sp4') + get('sp5') + get('sp7') + get('sp8') > 0) ? 1 : 0);
-    var rackOn = get('rack4') > 0 || get('rack5') > 0;
+    var senAnt = opts.senAnt === 'no' ? 'no' : 'yes', iemAnt = opts.iemAnt === 'no' ? 'no' : 'yes';
+    var rackOn = get('rack4') > 0 || get('rack5') > 0 || get('rack4b') > 0;
+    var rackExt = rackOn && senAnt !== 'no';
     var rackBoth = get('rack4') > 0 && get('rack5') > 0;
     setMax('bnc', rackBoth ? 2 : 0);
     var shureOn = get('shureR4') + get('shureR6') + get('shureR2') > 0;
     var shureAnt = (opts && opts.shureAnt) || 'active';
     var shureExt = shureOn && shureAnt !== 'none';
-    setMax('bncw', (rackOn ? 2 : 0) + (shureExt ? 2 : 0));
+    setMax('bncw', (rackExt ? 2 : 0) + (shureExt ? 2 : 0));
     // что подключаем к боди-пакам: DPA -> адаптер MicroDot, инструмент -> кабель Jack–miniJack (Sennheiser)
     var bp = opts.bp || {};
     var nSh = get('shureBP'), nSe = get('senABP') + get('senBBP');
@@ -186,8 +188,8 @@
     var bpInfo = { shN: nSh, seN: nSe, shDpa: shDpa, shInst: shInst, shHead: shHead, seDpa: seDpa, seInst: seInst, seHead: seHead,
       shFree: nSh - shDpa - shInst - shHead, seFree: nSe - seDpa - seInst - seHead };
     var iemRacks = get('iemR8') + get('iemR9');
-    setMax('ant', (rackOn ? 2 : 0) + iemRacks);
-    setMax('plank', (rackOn ? 1 : 0) + (shureExt ? 1 : 0));
+    setMax('ant', (rackExt ? 2 : 0) + (iemAnt !== 'no' ? iemRacks : 0));
+    setMax('plank', (rackExt ? 1 : 0) + (shureExt ? 1 : 0));
     setMax('shAct', shureOn && shureAnt === 'active' ? 2 : 0);
     setMax('shPas', shureOn && shureAnt === 'passive' ? 2 : 0);
     var tx = ['senAHH', 'senBHH', 'shureHH', 'shureBP', 'senABP', 'senBBP', 'iemRx', 'senPlug']
@@ -242,9 +244,9 @@
     var lim = R.dpaLimit ? cat.byRow[R.dpaLimit] : null;
     var dpaM = lim ? lim.total : 0;
     msg.N8 = dpaL > dpaM ? 'DPA 4099: микрофонов с креплениями ' + dpaL + ', а всего только ' + dpaM + ' — лишних ' + (dpaL - dpaM) + ' шт.' : '';
-    msg.RACK_AUTO = !rackOn ? '' : 'Выбран рэк №4/№5: автоматически добавлены 2 антенны Sennheiser A 2003-UHF, 2 провода BNC и 1 планка' + (rackBoth ? '; так как выбраны оба рэка — ещё 2 BNC-перемычки между сплиттерами' : '') + '.';
+    msg.RACK_AUTO = !rackExt ? '' : 'Выбран рэк Sennheiser со сплиттером: автоматически добавлены 2 антенны Sennheiser A 2003-UHF, 2 провода BNC и 1 планка' + (rackBoth ? '; так как выбраны оба рэка — ещё 2 BNC-перемычки между сплиттерами' : '') + '.';
     msg.SHURE_AUTO = !shureOn || shureAnt === 'none' ? '' : 'Выбран рэк Shure: автоматически добавлены 2 антенны Shure ' + (shureAnt === 'active' ? 'активные' : 'пассивные') + ', 2 провода BNC и 1 планка. Чтобы работать на полуволновых, выберите «Без внешних антенн».';
-    msg.IEM_AUTO = iemRacks > 0 ? 'Выбран рэк IEM №8/№9: автоматически добавлено по 1 антенне Sennheiser A 2003-UHF на каждый рэк (' + iemRacks + ' шт.).' : '';
+    msg.IEM_AUTO = (iemRacks > 0 && iemAnt !== 'no') ? 'Выбран рэк IEM №8/№9: автоматически добавлено по 1 антенне Sennheiser A 2003-UHF на каждый рэк (' + iemRacks + ' шт.).' : '';
     var bpAdd = [];
     if (shDpa) bpAdd.push(shDpa + ' адаптер(а) MicroDot – TA4F (Shure)');
     if (seDpa) bpAdd.push(seDpa + ' адаптер(а) MicroDot – miniJack (Sennheiser)');

@@ -6,7 +6,7 @@
   var KEY_STATE = 'zayavka.state.v1', KEY_CAT = 'zayavka.catalog.v1';
 
   var $ = function (id) { return document.getElementById(id); };
-  var state = { event: '', person: '', from: '', to: '', qty: {}, shureAnt: 'active', bp: {}, atChannel: false };
+  var state = { event: '', person: '', from: '', to: '', qty: {}, shureAnt: 'active', senAnt: 'yes', iemAnt: 'yes', bp: {}, atChannel: false };
   var cat = null, catSource = '', lastCalc = null;
   var searchText = {};
 
@@ -25,6 +25,7 @@
         state.bp = s.bp && typeof s.bp === 'object' ? s.bp : {};
         state.shureAnt = ['active', 'passive', 'none'].indexOf(s.shureAnt) >= 0 ? s.shureAnt : 'active';
         state.atChannel = s.atChannel === true;
+        state.senAnt = s.senAnt === 'no' ? 'no' : 'yes'; state.iemAnt = s.iemAnt === 'no' ? 'no' : 'yes';
       }
     } catch (e) { /* игнорируем */ }
   }
@@ -88,7 +89,7 @@
   }
 
   function calcByName() {
-    lastCalc = Engine.compute(cat, state.qty, { shureAnt: state.shureAnt, bp: state.bp, atChannel: state.atChannel });
+    lastCalc = Engine.compute(cat, state.qty, { shureAnt: state.shureAnt, senAnt: state.senAnt, iemAnt: state.iemAnt, bp: state.bp, atChannel: state.atChannel });
     var m = {};
     lastCalc.calc.forEach(function (c) { m[c.item.name] = c; });
     return m;
@@ -197,6 +198,7 @@
     });
     state.qty = q;
     state.shureAnt = ['active', 'passive', 'none'].indexOf(p.shureAnt) >= 0 ? p.shureAnt : 'active';
+    state.senAnt = p.senAnt === 'no' ? 'no' : 'yes'; state.iemAnt = p.iemAnt === 'no' ? 'no' : 'yes';
     state.bp = p.bp && typeof p.bp === 'object' ? p.bp : {};
     saveState(); renderAll(); show('input');
     var ok = Object.keys(q).length;
@@ -209,7 +211,7 @@
     if (!name) { preMsg('Введите название пресета.', true); return; }
     if (!Object.keys(state.qty).length) { preMsg('Сначала выберите позиции — сохранять пока нечего.', true); return; }
     var a = getPresets(), item = {
-      name: name, qty: JSON.parse(JSON.stringify(state.qty)), shureAnt: state.shureAnt,
+      name: name, qty: JSON.parse(JSON.stringify(state.qty)), shureAnt: state.shureAnt, senAnt: state.senAnt, iemAnt: state.iemAnt,
       bp: JSON.parse(JSON.stringify(state.bp || {})), t: new Date().toISOString()
     };
     var idx = -1; a.forEach(function (x, i) { if (x.name.toLowerCase() === name.toLowerCase()) idx = i; });
@@ -239,7 +241,7 @@
         var a = getPresets(), added = 0;
         inc.forEach(function (p) {
           if (!p || typeof p.name !== 'string' || !p.name.trim() || !p.qty || typeof p.qty !== 'object') return;
-          var item = { name: p.name.trim().slice(0, 60), qty: p.qty, shureAnt: p.shureAnt, bp: p.bp && typeof p.bp === 'object' ? p.bp : {}, t: p.t || new Date().toISOString() };
+          var item = { name: p.name.trim().slice(0, 60), qty: p.qty, shureAnt: p.shureAnt, senAnt: p.senAnt === 'no' ? 'no' : 'yes', iemAnt: p.iemAnt === 'no' ? 'no' : 'yes', bp: p.bp && typeof p.bp === 'object' ? p.bp : {}, t: p.t || new Date().toISOString() };
           var idx = -1; a.forEach(function (x, i) { if (x.name.toLowerCase() === item.name.toLowerCase()) idx = i; });
           if (idx >= 0) a[idx] = item; else a.push(item);
           added++;
@@ -271,7 +273,7 @@
       d.appendChild(s);
       var body = el('div', 'sec-body');
       sec.msgs.forEach(function (key) {
-        if (key === 'SHURE_ANT' || key === 'SHURE_AUTO') return;
+        if (key === 'SHURE_ANT' || key === 'SHURE_AUTO' || key === 'RACK_AUTO' || key === 'IEM_AUTO') return;
         var m = el('div', 'sec-msg'); m.dataset.msg = key; m.hidden = true; body.appendChild(m);
       });
       sec.groups.forEach(function (g, gi) {
@@ -281,14 +283,13 @@
         if (g.title.indexOf('Sennheiser:') === 0) body.appendChild(bpSelector('se', 'Sennheiser'));
         if (g.title.indexOf('Shure ULXD') === 0) {
           body.appendChild(bpSelector('sh', 'Shure'));
-          body.appendChild(shureSelector());
-          var sm = el('div', 'sec-msg'); sm.dataset.msg = 'SHURE_AUTO'; sm.hidden = true; body.appendChild(sm);
         }
       });
       d.appendChild(body);
       d._names = [].concat.apply([], sec.groups.map(function (g) { return g.names; }));
       host.appendChild(d);
     });
+    makeAntBlocks();
     refreshFast();
   }
 
@@ -314,16 +315,43 @@
     return box;
   }
 
-  function shureSelector() {
-    var box = el('div', 'shure-sel');
-    box.appendChild(el('div', 'grp-title', 'Антенны Shure (добавляются к рэку Shure)'));
-    [['active', 'Активные'], ['passive', 'Пассивные'], ['none', 'Без внешних антенн (полуволновые)']].forEach(function (o) {
-      var l = el('label', 'radio'), r = el('input'); r.type = 'radio'; r.name = 'shant'; r.value = o[0];
-      r.checked = state.shureAnt === o[0];
-      r.addEventListener('change', function () { state.shureAnt = o[0]; saveState(); refreshFast(); });
-      l.appendChild(r); l.appendChild(el('span', '', ' ' + o[1])); box.appendChild(l);
+  // блоки вопроса про внешние антенны: появляются под первым выбранным рэком своей группы
+  var ANT_KINDS = {
+    shure: { rows: [96, 97, 98], key: 'shureAnt', radio: 'shant', msg: 'SHURE_AUTO', title: 'Антенны Shure (добавляются к рэку Shure)',
+      opts: [['active', 'Активные'], ['passive', 'Пассивные'], ['none', 'Без внешних антенн (полуволновые)']] },
+    sen: { rows: [90, 91, 154], key: 'senAnt', radio: 'senant', msg: 'RACK_AUTO', title: 'Внешние антенны для рэка Sennheiser со сплиттером',
+      opts: [['yes', 'Нужны: 2 антенны A 2003-UHF, 2 провода BNC и планка'], ['no', 'Без внешних антенн']] },
+    iem: { rows: [94, 95], key: 'iemAnt', radio: 'iemant', msg: 'IEM_AUTO', title: 'Внешняя антенна для рэка IEM с комбайнером',
+      opts: [['yes', 'Нужна: 1 антенна A 2003-UHF на каждый рэк'], ['no', 'Без внешних антенн']] }
+  };
+  var antBlocks = {};
+  function makeAntBlocks() {
+    antBlocks = {};
+    Object.keys(ANT_KINDS).forEach(function (k) {
+      var K = ANT_KINDS[k], box = el('div', 'shure-sel');
+      box.appendChild(el('div', 'grp-title', K.title));
+      K.opts.forEach(function (o) {
+        var l = el('label', 'radio'), r = el('input'); r.type = 'radio'; r.name = K.radio; r.value = o[0];
+        r.checked = state[K.key] === o[0];
+        r.addEventListener('change', function () { state[K.key] = o[0]; saveState(); refreshFast(); });
+        l.appendChild(r); l.appendChild(el('span', '', ' ' + o[1])); box.appendChild(l);
+      });
+      var sm = el('div', 'sec-msg'); sm.dataset.msg = K.msg; sm.hidden = true; box.appendChild(sm);
+      antBlocks[k] = box;
     });
-    return box;
+  }
+  function placeAntBlocks() {
+    Object.keys(ANT_KINDS).forEach(function (k) {
+      var K = ANT_KINDS[k], box = antBlocks[k], host = null;
+      if (!box) return;
+      Array.prototype.forEach.call(document.querySelectorAll('#sections .item'), function (row) {
+        if (host || row.closest('[data-big]')) return;
+        var it = cat.byName[row.dataset.name];
+        if (it && K.rows.indexOf(it.row) >= 0 && (state.qty[row.dataset.name] || 0) > 0) host = row;
+      });
+      if (host) { if (host.nextSibling !== box) host.parentNode.insertBefore(box, host.nextSibling); box.hidden = false; }
+      else { box.hidden = true; if (box.parentNode) box.parentNode.removeChild(box); }
+    });
   }
 
   function bigGroup(key, g) {
@@ -396,8 +424,7 @@
       info.className = 'bp-info' + (free > 0 ? ' ask' : '');
     });
     // переключатель антенн Shure: только при выбранном рэке Shure
-    var shureOn = [96, 97, 98].some(function (r) { var it = cat.byRow[r]; return it && (state.qty[it.name] || 0) > 0; });
-    Array.prototype.forEach.call(document.querySelectorAll('.shure-sel'), function (b) { b.hidden = !shureOn; });
+    placeAntBlocks();
     // сообщения в разделах
     var m = lastCalc.messages;
     Array.prototype.forEach.call(document.querySelectorAll('#sections .sec-msg'), function (box) {
@@ -421,7 +448,7 @@
     return m ? m[3] + '.' + m[2] + '.' + m[1] : '';
   }
   function reqData() {
-    var r = Engine.compute(cat, state.qty, { shureAnt: state.shureAnt, bp: state.bp, atChannel: state.atChannel });
+    var r = Engine.compute(cat, state.qty, { shureAnt: state.shureAnt, senAnt: state.senAnt, iemAnt: state.iemAnt, bp: state.bp, atChannel: state.atChannel });
     return {
       event: state.event.trim(), person: state.person.trim(),
       dateFrom: fmtDate(state.from), dateTo: fmtDate(state.to), where: state.atChannel ? 'ЕС (на канале)' : 'Выезд',
