@@ -325,32 +325,38 @@
       opts: [['yes', 'Нужна: 1 антенна A 2003-UHF на каждый рэк'], ['no', 'Без внешних антенн']] }
   };
   var antBlocks = {};
+  // у каждого рэка своей группы заранее есть свой (скрытый) блок под строкой; показывается один — под первым выбранным рэком
   function makeAntBlocks() {
     antBlocks = {};
     Object.keys(ANT_KINDS).forEach(function (k) {
-      var K = ANT_KINDS[k], box = el('div', 'shure-sel');
-      box.appendChild(el('div', 'grp-title', K.title));
-      K.opts.forEach(function (o) {
-        var l = el('label', 'radio'), r = el('input'); r.type = 'radio'; r.name = K.radio; r.value = o[0];
-        r.checked = state[K.key] === o[0];
-        r.addEventListener('change', function () { state[K.key] = o[0]; saveState(); refreshFast(); });
-        l.appendChild(r); l.appendChild(el('span', '', ' ' + o[1])); box.appendChild(l);
+      var K = ANT_KINDS[k]; antBlocks[k] = [];
+      Array.prototype.forEach.call(document.querySelectorAll('#sections .item'), function (row) {
+        if (row.closest('[data-big]')) return;
+        var it = cat.byName[row.dataset.name];
+        if (!it || K.rows.indexOf(it.row) < 0) return;
+        var box = el('div', 'shure-sel'); box.hidden = true; box.style.display = 'none';
+        box.appendChild(el('div', 'grp-title', K.title));
+        K.opts.forEach(function (o) {
+          var l = el('label', 'radio'), r = el('input'); r.type = 'radio'; r.value = o[0]; r.dataset.ant = k;
+          r.checked = state[K.key] === o[0];
+          r.addEventListener('change', function () { if (!r.checked) return; state[K.key] = o[0]; saveState(); refreshFast(); });
+          l.appendChild(r); l.appendChild(el('span', '', ' ' + o[1])); box.appendChild(l);
+        });
+        var sm = el('div', 'sec-msg'); sm.dataset.msg = K.msg; sm.hidden = true; box.appendChild(sm);
+        row.parentNode.insertBefore(box, row.nextSibling);
+        antBlocks[k].push({ row: row, box: box });
       });
-      var sm = el('div', 'sec-msg'); sm.dataset.msg = K.msg; sm.hidden = true; box.appendChild(sm);
-      antBlocks[k] = box;
     });
   }
   function placeAntBlocks() {
     Object.keys(ANT_KINDS).forEach(function (k) {
-      var K = ANT_KINDS[k], box = antBlocks[k], host = null;
-      if (!box) return;
-      Array.prototype.forEach.call(document.querySelectorAll('#sections .item'), function (row) {
-        if (host || row.closest('[data-big]')) return;
-        var it = cat.byName[row.dataset.name];
-        if (it && K.rows.indexOf(it.row) >= 0 && (state.qty[row.dataset.name] || 0) > 0) host = row;
+      var K = ANT_KINDS[k], list = antBlocks[k] || [], host = null;
+      list.forEach(function (e) { if (!host && (state.qty[e.row.dataset.name] || 0) > 0) host = e.row; });
+      list.forEach(function (e) {
+        var show = e.row === host;
+        e.box.hidden = !show; e.box.style.display = show ? '' : 'none';
+        Array.prototype.forEach.call(e.box.querySelectorAll('input'), function (r) { r.checked = state[K.key] === r.value; });
       });
-      if (host) { if (host.nextSibling !== box) host.parentNode.insertBefore(box, host.nextSibling); box.hidden = false; }
-      else { box.hidden = true; if (box.parentNode) box.parentNode.removeChild(box); }
     });
   }
 
