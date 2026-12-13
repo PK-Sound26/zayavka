@@ -194,9 +194,11 @@
     setMax('shPas', shureOn && shureAnt === 'passive' ? 2 : 0);
     var tx = ['senAHH', 'senBHH', 'shureHH', 'shureBP', 'senABP', 'senBBP', 'iemRx', 'senPlug']
       .reduce(function (s, k) { return s + get(k); }, 0);
-    setMax('battAA', 2 * tx);
-    setMax('battAAA', 2 * get('p2'));
-    setMax('tape', 1);
+    if (!opts.atChannel) {   // на канале батарейки и тейп свои — автоматически не добавляем
+      setMax('battAA', 2 * tx);
+      setMax('battAAA', 2 * get('p2'));
+      setMax('tape', 1);
+    }
 
     // со склада / с канала / не хватает
     var calc = cat.items.map(function (it) {

@@ -280,9 +280,7 @@
         if (g.title) body.appendChild(el('div', 'grp-title', g.title));
         if (g.big) body.appendChild(bigGroup(i + '-' + gi, g));
         else g.names.forEach(function (n) { body.appendChild(itemRow(n)); });
-        if (g.title.indexOf('Sennheiser:') === 0) body.appendChild(bpSelector('se', 'Sennheiser'));
         if (g.title.indexOf('Shure ULXD') === 0) {
-          body.appendChild(bpSelector('sh', 'Shure'));
         }
       });
       d.appendChild(body);
@@ -290,9 +288,34 @@
       host.appendChild(d);
     });
     makeAntBlocks();
+    makeBpBlocks();
     refreshFast();
   }
 
+  // вопрос «что подключаем к боди-пакам» — под первым выбранным боди-паком своей марки
+  var BP_ROWS = { sh: { rows: [70], label: 'Shure' }, se: { rows: [72, 74], label: 'Sennheiser' } };
+  var bpBlocks = {};
+  function makeBpBlocks() {
+    bpBlocks = {};
+    Object.keys(BP_ROWS).forEach(function (pre) {
+      bpBlocks[pre] = [];
+      Array.prototype.forEach.call(document.querySelectorAll('#sections .item'), function (row) {
+        if (row.closest('[data-big]')) return;
+        var it = cat.byName[row.dataset.name];
+        if (!it || BP_ROWS[pre].rows.indexOf(it.row) < 0) return;
+        var box = bpSelector(pre, BP_ROWS[pre].label);
+        row.parentNode.insertBefore(box, row.nextSibling);
+        bpBlocks[pre].push({ row: row, box: box });
+      });
+    });
+  }
+  function placeBpBlocks() {
+    Object.keys(bpBlocks).forEach(function (pre) {
+      var host = null;
+      bpBlocks[pre].forEach(function (e) { if (!host && (state.qty[e.row.dataset.name] || 0) > 0) host = e.row; });
+      bpBlocks[pre].forEach(function (e) { e.box._show = e.row === host; });
+    });
+  }
   var BP_KINDS = [['Dpa', 'Микрофон DPA'], ['Head', 'Гарнитура'], ['Inst', 'Инструмент']];
   function bpSelector(pre, label) {
     var box = el('div', 'bp-sel'); box.dataset.pre = pre; box.hidden = true;
@@ -416,10 +439,11 @@
     });
     // что подключаем к боди-пакам
     var bpi = lastCalc.bp;
+    placeBpBlocks();
     Array.prototype.forEach.call(document.querySelectorAll('.bp-sel'), function (b) {
       var pre = b.dataset.pre, n = bpi[pre + 'N'];
-      b.hidden = !n;
-      if (!n) return;
+      b.hidden = !(n && b._show);
+      if (!n || !b._show) return;
       ['Dpa', 'Head', 'Inst'].forEach(function (k) {
         var inp = b.querySelector('input[data-bpkey=' + pre + k + ']');
         if (document.activeElement !== inp) inp.value = bpi[pre + k] || '';
