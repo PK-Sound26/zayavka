@@ -222,9 +222,20 @@
         note += c.item.note;
         return { name: c.item.name, qty: c.stock, unit: c.item.unit, note: note };
       });
+    // «каб. 66» в каталоге — место на складе, к позициям на канале оно не относится
+    function chanNote(t) {
+      return String(t || '').split('|').map(function (x) { return x.trim(); })
+        .map(function (x) { return x.replace(/(^|[,;]\s*)каб\.\s*\d+\s*(?=[,;]|$)/gi, '$1').replace(/^[,;\s]+|[,;\s]+$/g, ''); })
+        .filter(Boolean).join(' | ');
+    }
     var channel = pickSorted(function (c) { return c.channel > 0; })
       .map(function (c) {
-        var note = (c.short > 0 ? 'НЕ ХВАТАЕТ ' + c.short + ' | ' : '') + 'проверить занятость' + (c.item.note ? ' | ' + c.item.note : '');
+        var cn = chanNote(c.item.note);
+        var parts = [];
+        if (c.short > 0) parts.push('НЕ ХВАТАЕТ ' + c.short);
+        if (!opts.atChannel) parts.push('проверить занятость');
+        if (cn) parts.push(cn);
+        var note = parts.join(' | ');
         return { name: c.item.name, qty: c.channel, unit: c.item.unit, note: note };
       });
 
@@ -261,7 +272,7 @@
     var shortList = calc.filter(function (c) { return c.short > 0; })
       .map(function (c) { return c.item.name + ' — на ' + c.short + ' шт. больше, чем есть'; });
     msg.shortage = shortList.length ? '⚠ НЕ ХВАТАЕТ: ' + shortList.join('; ') : '';
-    msg.channel = channel.length ? '⚠ Есть позиции с канала (' + channel.length + ') — проверьте занятость на канале' : '';
+    msg.channel = (channel.length && !opts.atChannel) ? '⚠ Есть позиции с канала (' + channel.length + ') — проверьте занятость на канале' : '';
 
     return { bp: bpInfo, warehouse: warehouse, channel: channel, messages: msg, warnings: warnings, calc: calc, pairs: pairs };
   }
